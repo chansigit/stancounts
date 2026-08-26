@@ -63,7 +63,8 @@ def _recovery_candidates(adata, exclude):
     integer nor log1p — fall back to a log1p-normalized layer (e.g. ``lognorm``).
     """
     yield "recovered", adata.X
-    layers = [n for n in adata.layers if n not in exclude]
+    # anndata >= 0.13 exposes X as layers[None]; X is already yielded above.
+    layers = [n for n in adata.layers if n is not None and n not in exclude]
     hinted = [n for n in layers if any(h in n.lower() for h in _RECOVERY_NAME_HINTS)]
     rest = [n for n in layers if n not in hinted]
     for name in hinted + rest:
