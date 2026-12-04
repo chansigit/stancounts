@@ -128,3 +128,25 @@ def test_custom_prefer_and_exclude_override():
     # excluding it -> falls back to recovery from X
     res2 = get_counts(ad, prefer_layers=("my_counts",), exclude_layers=("my_counts",))
     assert res2["source"] == "recovered"
+
+
+def test_recovered_from_linearly_scaled_X():
+    # CPM without a log (3CA's Geistlinger2020_ovarian, 2026-12-04): per cell an integer multiple of the
+    # smallest value, so the counts come back exactly.
+    counts = _counts()
+    lib = counts.sum(axis=1, keepdims=True)
+    ad = anndata.AnnData(X=sp.csr_matrix((counts / lib * 1e6).astype(np.float32)))
+    res = get_counts(ad)
+    assert (res["source"], res["base"]) == ("recovered", "linear")
+    np.testing.assert_array_equal(np.asarray(res["counts"].todense()), counts)
+
+
+def test_tpm_like_X_not_recovered():
+    # Divided by gene length as well (TPM): the per-cell ratios are no integers, so nothing is recovered.
+    counts = _counts()
+    length = np.random.RandomState(1).uniform(500, 5000, counts.shape[1])
+    tpm = counts / length
+    tpm = tpm / tpm.sum(axis=1, keepdims=True) * 1e6
+    with pytest.raises(CountsUnavailable):
+        get_counts(anndata.AnnData(X=sp.csr_matrix(tpm)))
+

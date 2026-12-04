@@ -28,6 +28,9 @@ INV_LOG1P = {
     "e": np.expm1,
     "2": lambda x: np.power(2.0, x) - 1.0,
     "10": lambda x: np.power(10.0, x) - 1.0,
+    # Not a log: the values are already linear, counts divided by a per-cell factor (CPM, counts / size
+    # factor), so recovery skips the inverse log and goes straight to the per-cell minimum.
+    "linear": lambda x: x,
 }
 
 
@@ -35,7 +38,7 @@ def _inv_log1p(x: np.ndarray, base: str = "e") -> np.ndarray:
     try:
         return INV_LOG1P[base](x)
     except KeyError:
-        raise ValueError(f"Unsupported log base: {base!r}. Use 'e', '2', or '10'.")
+        raise ValueError(f"Unsupported log base: {base!r}. Use 'e', '2', '10' or 'linear'.")
 
 
 def _min_nonzero_per_row_sparse(csr: sp.csr_matrix) -> np.ndarray:
@@ -92,7 +95,7 @@ def _detect_half_integer_rows(
 def reverse_log1p(
     X,
     *,
-    base: Literal["e", "2", "10"] = "e",
+    base: Literal["e", "2", "10", "linear"] = "e",
     robust: bool = True,
 ) -> dict:
     """Reverse log1p normalization to recover raw counts.
@@ -102,8 +105,9 @@ def reverse_log1p(
     X : array-like or sparse matrix, shape (n_cells, n_genes)
         Log1p-normalized expression matrix. Accepts dense arrays,
         scipy sparse matrices, or anything convertible via ``np.asarray``.
-    base : ``'e'``, ``'2'``, or ``'10'``
-        Logarithm base used in the normalization.
+    base : ``'e'``, ``'2'``, ``'10'`` or ``'linear'``
+        Logarithm base used in the normalization; ``'linear'`` for a matrix
+        that was scaled per cell but never logged (CPM, counts / size factor).
     robust : bool
         If True, detect and correct for cells whose minimum nonzero count
         is >1 (rare but possible in very deeply sequenced cells).

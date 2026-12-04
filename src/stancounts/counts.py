@@ -85,7 +85,8 @@ def get_counts(
     """Return integer counts (aligned to adata.var_names) from any AnnData.
 
     Priority: whitelist integer layer -> integer X -> integer .raw (aligned)
-    -> reverse_log1p(X) if X is log1p. Raises CountsUnavailable otherwise.
+    -> reverse_log1p(X) if X is log1p, or if X is linearly scaled per cell (CPM, counts / size factor;
+    ``base`` ``"linear"`` in the result). Raises CountsUnavailable otherwise.
     Velocity layers (spliced/unspliced/...) are never treated as counts.
 
     Note: the `base` parameter is currently unused — when recovering from
@@ -115,18 +116,18 @@ def get_counts(
             aligned = rawX.tocsc()[:, cols].tocsr() if sp.issparse(rawX) else np.asarray(rawX)[:, cols]
             return {"counts": aligned, "source": "raw"}
 
-    # 4. recover from log1p-normalized X, then from a log1p-normalized layer
+    # 4. recover from log1p-normalized or linearly scaled X, then from such a layer
     #    (so a scaled/negative X falls back to e.g. layers["lognorm"]).
     if allow_recovery:
         for src, M in _recovery_candidates(adata, exclude):
             if M is None:
                 continue
             det = detect_normalization(M, n_sample=n_sample, seed=seed)
-            if det["is_log1p"]:
+            if det["is_log1p"] or det["is_linear"]:
                 rec = reverse_log1p(M, base=det["base"], robust=robust)
                 return {"counts": rec["counts"], "source": src, "base": det["base"]}
 
     raise CountsUnavailable(
         "no integer counts in whitelist layers / X / .raw, and neither X nor any "
-        "layer is log1p-recoverable"
+        "layer is log1p-recoverable or linearly scaled"
     )

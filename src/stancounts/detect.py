@@ -67,10 +67,13 @@ def detect_normalization(
     dict with keys:
         ``is_log1p`` : bool
             Whether the data appears to be log1p-normalized.
+        ``is_linear`` : bool
+            Whether the data appears scaled per cell without a log (CPM,
+            counts / size factor), which ``reverse_log1p(base="linear")`` undoes.
         ``base`` : str or None
-            Best-guess log base (``'e'``, ``'2'``, ``'10'``) or None.
+            Best-guess log base (``'e'``, ``'2'``, ``'10'``), ``'linear'``, or None.
         ``scores`` : dict
-            Per-base integer-ratio scores (higher = more likely).
+            Per-base integer-ratio scores (higher = more likely), ``'linear'`` included.
         ``is_integer`` : bool
             Whether the raw data is already integer-valued.
         ``max_value`` : float
@@ -100,7 +103,8 @@ def detect_normalization(
             cell_scores.append(_integer_ratio_score(inv))
         scores[base_name] = float(np.mean(cell_scores)) if cell_scores else 0.0
 
-    best_base, best_score = max(scores.items(), key=lambda kv: kv[1])
+    log_scores = {b: s for b, s in scores.items() if b != "linear"}
+    best_base, best_score = max(log_scores.items(), key=lambda kv: kv[1])
 
     # Decision:
     # - Integer data with large max → raw counts
@@ -115,8 +119,18 @@ def detect_normalization(
         is_log1p = False
         detected_base = None
 
+    # Linear per-cell scaling (CPM, counts / size factor): not integer, not log1p, no negative value, and in
+    # each cell the values are integer multiples of the smallest one. Recovery divides by that smallest value
+    # and rounds, so the pattern must hold for nearly every value: a TPM matrix (divided by gene length too)
+    # or a corrected one does not show it.
+    is_linear = (not is_int and not is_log1p and scores["linear"] > 0.95
+                 and not any((r < 0).any() for r in rows))
+    if is_linear:
+        detected_base = "linear"
+
     return {
         "is_log1p": is_log1p,
+        "is_linear": is_linear,
         "base": detected_base,
         "scores": scores,
         "is_integer": is_int,
