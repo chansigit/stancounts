@@ -124,7 +124,10 @@ def get_counts(
                 continue
             det = detect_normalization(M, n_sample=n_sample, seed=seed)
             if det["is_log1p"] or det["is_linear"]:
-                rec = reverse_log1p(M, base=det["base"], robust=robust)
+                try:
+                    rec = reverse_log1p(M, base=det["base"], robust=robust)
+                except OverflowError:  # not what the detection took it for; try the next candidate
+                    continue
                 return {"counts": rec["counts"], "source": src, "base": det["base"]}
 
     raise CountsUnavailable(

@@ -92,6 +92,15 @@ def _detect_half_integer_rows(
     return corrections
 
 
+def _check_int32(values: np.ndarray, base: str) -> None:
+    """Counts that do not fit int32 (or are not finite) mean the matrix was not what `base` assumes."""
+    with np.errstate(invalid="ignore"):
+        bad = ~np.isfinite(values) | (values > np.iinfo(np.int32).max)
+    if bad.any():
+        raise OverflowError(f"{int(bad.sum())} recovered counts do not fit int32: the matrix is not "
+                            f"{'linearly scaled' if base == 'linear' else 'log1p base ' + base}")
+
+
 def reverse_log1p(
     X,
     *,
@@ -124,6 +133,11 @@ def reverse_log1p(
             Recovered library size per cell (= row sums of counts).
         ``corrections`` : ndarray of int, shape (n_cells,)
             Per-cell correction multiplier (1 = no correction, 2 = halved scale factor).
+
+    Raises
+    ------
+    OverflowError
+        A recovered count does not fit int32 or is not finite: X is not what `base` assumes.
     """
     is_sparse = sp.issparse(X)
 
@@ -160,13 +174,16 @@ def reverse_log1p(
         valid = np.isfinite(sf_expanded) & (sf_expanded > 0)
         new_data = np.zeros_like(normed.data)
         new_data[valid] = np.round(normed.data[valid] / sf_expanded[valid])
+        _check_int32(new_data, base)
         recovered = sp.csr_matrix((new_data.astype(np.int32), normed.indices.copy(), indptr.copy()),
                                   shape=normed.shape)
         recovered.eliminate_zeros()
     else:
         sf_col = scale_factors[:, np.newaxis]
         valid = np.isfinite(sf_col) & (sf_col > 0)
-        recovered = np.where(valid, np.round(normed / np.where(valid, sf_col, 1.0)), 0).astype(np.int32)
+        recovered = np.where(valid, np.round(normed / np.where(valid, sf_col, 1.0)), 0)
+        _check_int32(recovered, base)
+        recovered = recovered.astype(np.int32)
 
     library_sizes = np.asarray(recovered.sum(axis=1)).ravel()
 

@@ -141,6 +141,24 @@ def test_recovered_from_linearly_scaled_X():
     np.testing.assert_array_equal(np.asarray(res["counts"].todense()), counts)
 
 
+def test_linear_beats_a_log_base_on_moderate_values():
+    # normalize_total to 1e4 without a log: values in the hundreds, whose expm1 is so large that a log base
+    # scored above 0.7 and took the recovery, giving counts of 2e9 (2026-12-05). Linear scores 1.0 and wins.
+    rng = np.random.RandomState(0)
+    mu = rng.gamma(0.3, 2.0, size=1000)
+    counts = rng.poisson(mu[None, :] * rng.uniform(0.5, 2, size=(200, 1))).astype(np.float64)
+    lib = counts.sum(axis=1, keepdims=True)
+    X = sp.csr_matrix(counts / lib * 1e4)
+    det = stancounts.detect_normalization(X)
+    assert det["is_linear"] and not det["is_log1p"] and max(det["scores"][b] for b in ("e", "2", "10")) > 0.7
+    res = get_counts(anndata.AnnData(X=X))
+    assert (res["source"], res["base"]) == ("recovered", "linear")
+    np.testing.assert_array_equal(np.asarray(res["counts"].todense()), counts)
+    # read as log1p it overflows, and says so instead of returning wrapped int32 values
+    with pytest.raises(OverflowError, match="not log1p base 10"):
+        stancounts.reverse_log1p(X, base="10")
+
+
 def test_tpm_like_X_not_recovered():
     # Divided by gene length as well (TPM): the per-cell ratios are no integers, so nothing is recovered.
     counts = _counts()

@@ -119,13 +119,16 @@ def detect_normalization(
         is_log1p = False
         detected_base = None
 
-    # Linear per-cell scaling (CPM, counts / size factor): not integer, not log1p, no negative value, and in
-    # each cell the values are integer multiples of the smallest one. Recovery divides by that smallest value
-    # and rounds, so the pattern must hold for nearly every value: a TPM matrix (divided by gene length too)
-    # or a corrected one does not show it.
-    is_linear = (not is_int and not is_log1p and scores["linear"] > 0.95
+    # Linear per-cell scaling (CPM, counts / size factor): not integer, no negative value, and in each cell the
+    # values are integer multiples of the smallest one. Recovery divides by that smallest value and rounds, so
+    # the pattern must hold for nearly every value: a TPM matrix (divided by gene length too) or a corrected
+    # one does not show it. It beats a log base that scores lower: values in the hundreds (normalize_total to
+    # 1e4 without a log) give expm1 results so large that their ratios look integer (2026-12-05: log10 0.73
+    # against linear 1.0 made counts of 2e9). A tie stays log1p.
+    is_linear = (not is_int and scores["linear"] > 0.95 and scores["linear"] > best_score
                  and not any((r < 0).any() for r in rows))
     if is_linear:
+        is_log1p = False
         detected_base = "linear"
 
     return {
