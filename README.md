@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-%E2%89%A53.9-blue?logo=python&logoColor=white" alt="Python 3.9+"></a>
   <a href="https://github.com/chansigit/stancounts/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT"></a>
-  <a href="https://pypi.org/project/stancounts/"><img src="https://img.shields.io/badge/pypi-v0.1.0-orange?logo=pypi&logoColor=white" alt="PyPI"></a>
+  <a href="https://pypi.org/project/stancounts/"><img src="https://img.shields.io/pypi/v/stancounts?logo=pypi&logoColor=white" alt="PyPI"></a>
   <a href="https://github.com/chansigit/stancounts"><img src="https://img.shields.io/badge/platform-linux%20%7C%20macOS%20%7C%20windows-lightgrey" alt="Platform"></a>
 </p>
 
@@ -43,10 +43,10 @@ The algorithm is **target_sum agnostic** — it works with any normalization tar
 ### Python package
 
 ```bash
-pip install git+https://github.com/chansigit/stancounts.git
+pip install stancounts
 ```
 
-Or from source:
+The latest commit: `pip install git+https://github.com/chansigit/stancounts.git`. Or from source:
 
 ```bash
 git clone https://github.com/chansigit/stancounts.git
