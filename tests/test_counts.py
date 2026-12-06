@@ -159,6 +159,23 @@ def test_linear_beats_a_log_base_on_moderate_values():
         stancounts.reverse_log1p(X, base="10")
 
 
+def test_recovered_from_log1p_applied_twice():
+    # scanpy's normalize_total + log1p run again on log1p data (Bai et al.'s GSE164522, 2026-12-05): a single
+    # log base scores about 0.7, e_twice 1.0; the counts come back exactly.
+    rng = np.random.RandomState(0)
+    mu = rng.gamma(0.3, 2.0, size=1000)
+    counts = rng.poisson(mu[None, :] * rng.uniform(0.5, 2, size=(200, 1))).astype(np.float64)
+    once = np.log1p(counts / counts.sum(axis=1, keepdims=True) * 1e4)
+    X = sp.csr_matrix(np.log1p(once / once.sum(axis=1, keepdims=True) * 1e4))
+    det = stancounts.detect_normalization(X)
+    assert det["is_log1p_twice"] and det["base"] == "e_twice" and not det["is_log1p"] and not det["is_linear"]
+    res = get_counts(anndata.AnnData(X=X))
+    assert (res["source"], res["base"]) == ("recovered", "e_twice")
+    np.testing.assert_array_equal(np.asarray(res["counts"].todense()), counts)
+    # a single log1p is not taken for twice
+    assert stancounts.detect_normalization(sp.csr_matrix(once))["base"] == "e"
+
+
 def test_tpm_like_X_not_recovered():
     # Divided by gene length as well (TPM): the per-cell ratios are no integers, so nothing is recovered.
     counts = _counts()

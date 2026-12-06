@@ -77,7 +77,7 @@ stancounts.reverse_log1p_anndata(adata)
 
 ### `reverse_log1p(X, *, base="e", robust=True)`
 - **X**: log1p-normalized expression matrix (cells x genes), sparse or dense
-- **base**: Log base used in normalization (`"e"`, `"2"`, or `"10"`)
+- **base**: Log base used in normalization (`"e"`, `"2"`, or `"10"`); `"linear"` (CPM, no log); `"e_twice"` (normalize_total + log1p applied twice)
 - **robust**: If True, detect and correct cells with min_count > 1
 
 ### `detect_normalization(X, *, n_sample=200, seed=0)`

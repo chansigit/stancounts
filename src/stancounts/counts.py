@@ -86,7 +86,7 @@ def get_counts(
 
     Priority: whitelist integer layer -> integer X -> integer .raw (aligned)
     -> reverse_log1p(X) if X is log1p, or if X is linearly scaled per cell (CPM, counts / size factor;
-    ``base`` ``"linear"`` in the result). Raises CountsUnavailable otherwise.
+    ``base`` ``"linear"`` in the result), or normalized and logged twice (``"e_twice"``). Raises CountsUnavailable otherwise.
     Velocity layers (spliced/unspliced/...) are never treated as counts.
 
     Note: the `base` parameter is currently unused — when recovering from
@@ -123,7 +123,7 @@ def get_counts(
             if M is None:
                 continue
             det = detect_normalization(M, n_sample=n_sample, seed=seed)
-            if det["is_log1p"] or det["is_linear"]:
+            if det["is_log1p"] or det["is_linear"] or det["is_log1p_twice"]:
                 try:
                     rec = reverse_log1p(M, base=det["base"], robust=robust)
                 except OverflowError:  # not what the detection took it for; try the next candidate

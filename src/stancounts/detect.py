@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import scipy.sparse as sp
 
-from stancounts.core import INV_LOG1P
+from stancounts.core import INV_LOG1P, integer_fraction, twice_counts
 
 
 def _sample_rows(X, n: int, rng: np.random.RandomState):
@@ -67,6 +67,9 @@ def detect_normalization(
     dict with keys:
         ``is_log1p`` : bool
             Whether the data appears to be log1p-normalized.
+        ``is_log1p_twice`` : bool
+            Whether normalize_total + log1p were applied twice (scanpy run again on log1p
+            data), which ``reverse_log1p(base="e_twice")`` undoes; base ``'e_twice'``.
         ``is_linear`` : bool
             Whether the data appears scaled per cell without a log (CPM,
             counts / size factor), which ``reverse_log1p(base="linear")`` undoes.
@@ -131,9 +134,29 @@ def detect_normalization(
         is_log1p = False
         detected_base = "linear"
 
+    # normalize_total + log1p twice: expm1(x) = a * log1p(s * c) per cell. Like linear, it beats a model that
+    # scores lower; with many count-1 genes a single log base scores about 0.7 on it (GSE164522: 0.69).
+    twice = []
+    for nz in rows:
+        nz = nz[nz > 0]
+        if len(nz) < 5 or np.unique(nz).size < 3:  # one or two levels fit any s: no evidence
+            continue
+        with np.errstate(over="ignore", invalid="ignore"):
+            c = twice_counts(np.expm1(nz.astype(np.float64)))
+        if np.all(np.isfinite(c)):
+            twice.append(integer_fraction(c))
+    scores["e_twice"] = float(np.mean(twice)) if twice else 0.0
+    # A single log1p is twice's limit s -> 0 and scores about 0.98 there, so twice must win by a margin.
+    is_twice = (not is_int and scores["e_twice"] > 0.95 and scores["e_twice"] > max(best_score, scores["linear"]) + 0.05
+                and not any((r < 0).any() for r in rows))
+    if is_twice:
+        is_log1p = is_linear = False
+        detected_base = "e_twice"
+
     return {
         "is_log1p": is_log1p,
         "is_linear": is_linear,
+        "is_log1p_twice": is_twice,
         "base": detected_base,
         "scores": scores,
         "is_integer": is_int,

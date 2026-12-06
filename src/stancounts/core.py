@@ -38,7 +38,59 @@ def _inv_log1p(x: np.ndarray, base: str = "e") -> np.ndarray:
     try:
         return INV_LOG1P[base](x)
     except KeyError:
-        raise ValueError(f"Unsupported log base: {base!r}. Use 'e', '2', '10' or 'linear'.")
+        raise ValueError(f"Unsupported log base: {base!r}. Use 'e', '2', '10', 'linear' or 'e_twice'.")
+
+
+def integer_fraction(c: np.ndarray) -> float:
+    """Fraction of c within 0.01 of an integer and below 2**31 (any huge float is "integer")."""
+    return float(np.mean((np.abs(c - np.round(c)) < 0.01) & (c < 2**31)))
+
+
+def twice_counts(y: np.ndarray) -> np.ndarray:
+    """Counts (not rounded) of one cell from the positive values y = expm1(x) of a matrix normalized twice:
+    log1p(normalize_total(log1p(normalize_total(counts)))), scanpy's steps run again on log1p data, so
+    y = a * log1p(s * c) with per-cell a and s. The smallest level is c = 1; the next is c = 2 or 3, whichever
+    gives integers, and its ratio to the first fixes s (2026-12-05, Bai et al.'s GSE164522).
+    ponytail: assumes a count of 1 in the cell; a cell whose smallest count is 2 comes back wrong (rare)."""
+    from scipy.optimize import brentq
+
+    if not np.isfinite(y).all():  # expm1 overflowed: x is no log1p value
+        return np.full_like(y, np.nan)
+    lv = np.unique(np.round(y, 9))
+    if lv.size < 2:
+        return np.ones_like(y)
+    rho, best = lv[1] / lv[0], (-1.0, np.full_like(y, np.nan))
+    for m in (2, 3):
+        if not 1 < rho < m:
+            continue
+        try:
+            s = brentq(lambda s: np.log1p(m * s) / np.log1p(s) - rho, 1e-12, 1e15)
+        except ValueError:  # rho too close to 1 or m: no s in range
+            continue
+        with np.errstate(over="ignore", invalid="ignore"):
+            c = np.expm1(y * (np.log1p(s) / lv[0])) / s
+        score = integer_fraction(c)
+        if score > best[0]:
+            best = (score, c)
+    return best[1]
+
+
+def _reverse_log1p_twice(X) -> dict:
+    csr = sp.csr_matrix(X, dtype=np.float64, copy=True)
+    data = np.zeros_like(csr.data)
+    for i in range(csr.shape[0]):
+        a, b = csr.indptr[i], csr.indptr[i + 1]
+        pos = np.flatnonzero(csr.data[a:b] > 0) + a
+        if pos.size:
+            data[pos] = np.round(twice_counts(np.expm1(csr.data[pos])))
+    _check_int32(data, "e_twice")
+    counts = sp.csr_matrix((data.astype(np.int32), csr.indices, csr.indptr), shape=csr.shape)
+    counts.eliminate_zeros()
+    if not sp.issparse(X):
+        counts = counts.toarray()
+    n = csr.shape[0]
+    return {"counts": counts, "scale_factors": np.full(n, np.nan),
+            "library_sizes": np.asarray(counts.sum(axis=1)).ravel(), "corrections": np.ones(n, dtype=np.int32)}
 
 
 def _min_nonzero_per_row_sparse(csr: sp.csr_matrix) -> np.ndarray:
@@ -114,9 +166,11 @@ def reverse_log1p(
     X : array-like or sparse matrix, shape (n_cells, n_genes)
         Log1p-normalized expression matrix. Accepts dense arrays,
         scipy sparse matrices, or anything convertible via ``np.asarray``.
-    base : ``'e'``, ``'2'``, ``'10'`` or ``'linear'``
+    base : ``'e'``, ``'2'``, ``'10'``, ``'linear'`` or ``'e_twice'``
         Logarithm base used in the normalization; ``'linear'`` for a matrix
-        that was scaled per cell but never logged (CPM, counts / size factor).
+        that was scaled per cell but never logged (CPM, counts / size factor);
+        ``'e_twice'`` for normalize_total + log1p run twice (``twice_counts``,
+        per cell; ``scale_factors`` are then NaN).
     robust : bool
         If True, detect and correct for cells whose minimum nonzero count
         is >1 (rare but possible in very deeply sequenced cells).
@@ -139,6 +193,8 @@ def reverse_log1p(
     OverflowError
         A recovered count does not fit int32 or is not finite: X is not what `base` assumes.
     """
+    if base == "e_twice":
+        return _reverse_log1p_twice(X)
     is_sparse = sp.issparse(X)
 
     # --- Step 1: inverse log ---

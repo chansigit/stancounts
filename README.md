@@ -96,7 +96,7 @@ if det["is_log1p"]:
 ```python
 result = stancounts.reverse_log1p(
     adata.X,          # sparse or dense matrix
-    base="e",         # "e", "2", or "10"
+    base="e",         # "e", "2", "10", "linear" or "e_twice"
     robust=True,      # handle rare min_count > 1 cells
 )
 
@@ -126,6 +126,7 @@ All three datasets: **every element, every cell, exactly recovered**.
 | `target_sum` = median(library_size) | 100% |
 | scran-style arbitrary size factors | 100% |
 | log2(1+x) and log10(1+x) | 100% |
+| normalize_total + log1p applied twice (`base="e_twice"`) | 100% |
 | Cells with min_count > 1 (robust mode) | 100% |
 | Deeply sequenced cells (high counts) | 100% |
 
@@ -137,7 +138,8 @@ Reverse log1p normalization to recover raw counts.
 
 **Parameters:**
 - `X` — expression matrix (cells × genes), sparse or dense
-- `base` — log base: `"e"` (default), `"2"`, or `"10"`
+- `base` — log base: `"e"` (default), `"2"`, or `"10"`; `"linear"` for per-cell scaling without a log (CPM);
+  `"e_twice"` for scanpy's normalize_total + log1p run a second time on log1p data (solved per cell)
 - `robust` — detect and correct cells whose minimum nonzero count > 1
 
 **Returns** `dict` with keys: `counts`, `scale_factors`, `library_sizes`, `corrections`
@@ -150,7 +152,7 @@ Convenience wrapper for AnnData objects. Stores recovered counts in `adata.layer
 
 Auto-detect whether data is log1p-normalized and determine the log base.
 
-**Returns** `dict` with keys: `is_log1p`, `base`, `scores`, `is_integer`, `max_value`
+**Returns** `dict` with keys: `is_log1p`, `is_linear`, `is_log1p_twice`, `base`, `scores`, `is_integer`, `max_value`
 
 ### `stancounts.is_log1p_normalized(X, **kwargs)`
 
